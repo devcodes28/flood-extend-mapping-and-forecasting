@@ -1,0 +1,34 @@
+﻿# Data and model artifacts (share via Drive / DVC, not Git)
+data/**
+!data/**/
+!data/**/.gitkeep
+models/**/checkpoints/*
+models/exported/*
+!models/**/.gitkeep
+*.tif
+*.tiff
+*.nc
+*.pt
+*.pth
+*.h5
+*.onnx
+*.parquet
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
+.pytest_cache/
+
+# Node / frontend
+node_modules/
+frontend/dist/
+frontend/build/
+
+# Secrets and logs
+.env
+*.log
+logs/*
+!logs/.gitkeep
+service-account*.json
