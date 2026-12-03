@@ -1,0 +1,10 @@
+earthengine-api
+geemap
+imdlib
+xarray
+netcdf4
+pandas
+numpy
+rasterio
+geopandas
+tqdm
