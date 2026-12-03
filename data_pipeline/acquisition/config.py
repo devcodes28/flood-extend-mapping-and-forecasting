@@ -1,6 +1,6 @@
-"""Central config for Phase 1. Edit GEE_PROJECT and refine AOI before exporting."""
+﻿"""Central config for Phase 1. Edit GEE_PROJECT and refine AOI before exporting."""
 
-GEE_PROJECT = "your-gee-project-id"   # your Google Cloud / GEE project
+GEE_PROJECT = "flood-mapping-516609"   # your Google Cloud / GEE project
 
 # Approximate Pamba basin + Kuttanad outlet region: [west, south, east, north].
 # REFINE with the real basin polygon (see gee_spatial.py --basin-check).
