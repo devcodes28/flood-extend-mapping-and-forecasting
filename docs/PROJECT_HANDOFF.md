@@ -71,11 +71,11 @@ Implemented and pushed:
 | `ml/spatial/metrics.py` | masked IoU/Dice/Precision/Recall via a probability histogram (pick threshold on val, score test at that one threshold) |
 | `ml/spatial/train.py` | one run = one channel group + seed; Dice+BCE masked loss, AMP, AdamW + cosine, resumes from `last.pt`, test scored once, writes `result.json`, `log.csv`, `test_prob.npy` to Drive |
 | `ml/spatial/baselines.py` | SAR threshold rule and pixel-wise random forest (groups a, b, c, d) |
-| `notebooks/02_unet/02_unet_training.ipynb` | Colab runner: setup, tile copy, sanity checks, baselines, smoke test, runs a/b/c/d, results table |
+| `notebooks/03_unet/03_unet_training.ipynb` | Colab runner: setup, tile copy, sanity checks, baselines, smoke test, runs a/b/c/d, results table |
 | `backend/app/main.py`, `docker-compose.yml`, `database/init/001_extensions.sql` | starter stubs only (FastAPI health route, PostGIS) |
 
 **Written in the 6 Dec session, NOT yet run on the real tiles, not yet committed:** everything under `ml/spatial/` and
-`notebooks/02_unet/`. Testing so far: numpy parts (metrics, normalisation, augmentation, baselines) were checked on synthetic
+`notebooks/03_unet/`. Testing so far: numpy parts (metrics, normalisation, augmentation, baselines) were checked on synthetic
 tiles; the PyTorch parts (`dataset.py`, `unet.py`, `train.py`) were only syntax-checked (no torch in the sandbox), so expect
 to fix small bugs on the first Colab run (the notebook has a 1-epoch smoke-test cell for this).
 
@@ -220,7 +220,7 @@ Pushed: all acquisition scripts, `make_flood_masks.py` (updated with exclusion b
 `make_tiles.py` (latest commit seen: `8801527`). Commit the new U-Net code, the notebook and this handoff next:
 
 ```powershell
-git add ml/spatial notebooks/02_unet docs/PROJECT_HANDOFF.md
+git add ml/spatial notebooks/03_unet docs/PROJECT_HANDOFF.md
 git commit -m "Add U-Net training code, baselines, Colab notebook and updated handoff"
 git push
 ```
