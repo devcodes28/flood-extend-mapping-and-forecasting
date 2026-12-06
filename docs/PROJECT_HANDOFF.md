@@ -4,8 +4,10 @@
 "What to do next". The user is an undergraduate/postgraduate student (CSE, TKM College of Engineering, Kollam, Kerala).
 Preferences: plain language, exact Windows PowerShell / Colab commands, small steps, and a clear
 **"Git checkpoint"** note whenever something should be committed.
+**Standing request:** when the user's credits are running low (or they ask), output an updated copy of this whole file with
+everything that changed, so the next assistant can take over. Update the status date and sections 3, 6, 8, 9 each time.
 
-Status date: 6 Dec 2026. Repo: `github.com/devcodes28/flood-extend-mapping-and-forecasting` (private; the folder name
+Status date: 6 Dec 2026 (updated after the U-Net code was written; see sections 3, 6, 8A, 9). Repo: `github.com/devcodes28/flood-extend-mapping-and-forecasting` (private; the folder name
 contains the typo "extend", kept on purpose).
 
 ---
@@ -64,7 +66,18 @@ Implemented and pushed:
 | `data_pipeline/preprocessing/spatial/make_flood_masks.py` | speckle filter + change-detection flood labels |
 | `data_pipeline/datasets/make_tiles.py` | 256x256 tiles, block-based geographic train/val/test split |
 | `docs/cwc_data_request_template.md` | email template for CWC/state discharge data |
+| `ml/spatial/common.py` | tile constants, `norm_stats.json` loader (tolerates several layouts, falls back to computing stats), `prepare()` (normalise, NaN to 0, one-hot land cover), `augment()` |
+| `ml/spatial/dataset.py`, `unet.py` | memory-mapped PyTorch Dataset; U-Net (4 levels, base 32, about 7.8M parameters, logits output) |
+| `ml/spatial/metrics.py` | masked IoU/Dice/Precision/Recall via a probability histogram (pick threshold on val, score test at that one threshold) |
+| `ml/spatial/train.py` | one run = one channel group + seed; Dice+BCE masked loss, AMP, AdamW + cosine, resumes from `last.pt`, test scored once, writes `result.json`, `log.csv`, `test_prob.npy` to Drive |
+| `ml/spatial/baselines.py` | SAR threshold rule and pixel-wise random forest (groups a, b, c, d) |
+| `notebooks/02_unet/02_unet_training.ipynb` | Colab runner: setup, tile copy, sanity checks, baselines, smoke test, runs a/b/c/d, results table |
 | `backend/app/main.py`, `docker-compose.yml`, `database/init/001_extensions.sql` | starter stubs only (FastAPI health route, PostGIS) |
+
+**Written in the 6 Dec session, NOT yet run on the real tiles, not yet committed:** everything under `ml/spatial/` and
+`notebooks/02_unet/`. Testing so far: numpy parts (metrics, normalisation, augmentation, baselines) were checked on synthetic
+tiles; the PyTorch parts (`dataset.py`, `unet.py`, `train.py`) were only syntax-checked (no torch in the sandbox), so expect
+to fix small bugs on the first Colab run (the notebook has a 1-epoch smoke-test cell for this).
 
 Possibly **not yet committed** (ask the user / check `git status`): the Colab exploration notebook
 (`notebooks/01_data_exploration/01_data_check.ipynb`), `docs/data_inventory.csv`, and this file.
@@ -146,6 +159,17 @@ one-hot, never normalise).
 Val and test have few flood tiles (24 and 42), so metrics will be noisy: report with caution, consider several seeds
 or block cross-validation. Class imbalance is strong (flood about 1% of pixels). `split_map.png` was not yet reviewed.
 
+**Visual check of the 6 highest-flood train tiles (6 Dec, from the user's `inspect()` cell; val and test plots not yet seen):**
+- Every top tile is Kuttanad-style paddy/canal land with 20k-24k flood px (about 31-37% of the tile), so these are not typical;
+  most tiles have far less flood. The same blocks appear for both dates with almost identical labels (e.g. 24208 vs 24182 px),
+  so 21 and 27 Aug are near-duplicate training samples (no leak, since a location stays in one split, but the effective sample size is smaller).
+- Plot colours: red = flood, blue = dry, grey = ignore (255). Labels look plausible against dark event VV.
+- Grey **diamond-shaped holes** sit exactly on bright blobs (houses/tree clusters) inside flooded areas. Cause not confirmed
+  (cleaning/dilation step vs ignore rule). Notebook cell 5 measures how many ignored pixels are bright in event VV. If high, the model
+  never sees "bright island = dry" examples; decide whether that is acceptable and document it.
+- A thin white dashed line (the 2-slice S1 mosaic seam) crosses one tile and is also visible in its label. Small artefact, mention in limitations.
+- Two tiles have a NaN strip on the left edge (reprojection wedge); label there is 255 so it is harmless.
+
 ## 7. Known problems and lessons
 
 - Hidden tab in `GEE_PROJECT` caused `InvalidHeader`; API enablement and project registration were needed.
@@ -156,18 +180,22 @@ or block cross-validation. Class imbalance is strong (flood about 1% of pixels).
 
 ## 8. What to do next
 
-**A. U-Net notebook (next task).** PyTorch, runs on Colab T4.
-1. Copy `tiles/` from Drive to `/content/tiles` at session start.
-2. Dataset class: memory-map `.npy`; normalise channels with `norm_stats.json`; `NaN -> 0` after normalising;
-   one-hot the WorldCover codes (10, 20, 30, 40, 50, 60, 70, 80, 90, 95, 100); joint random flip/rot90 on x and y.
-3. Loss: Dice + BCE (or focal) **masked to ignore pixels where label == 255**. Metrics on the flood class only, over
-   non-ignored pixels: IoU, Dice, Precision, Recall; pick the probability threshold on **val**, report once on **test**.
-4. Baselines first: the SAR threshold rule itself, and a random forest on pixel features. Then ablations through channel
-   groups: (a) event SAR only (`vv_event, vh_event`) (b) event + baseline SAR (c) + elevation, slope, land cover.
-   Model (a) is the scientifically honest one (no access to the label rule). Optical (v2) only if time allows.
-5. Save checkpoints and the log to Drive every epoch with resume support; fix seeds; record results in
-   `experiments/results/tables`.
-6. Plan to log failure cases (urban, vegetation, upper basin).
+**A. U-Net (code written, runs still to do).** Design is in `ml/spatial/` (section 3). Choices made: PyTorch, tiles copied to
+`/content/tiles`, memory-mapped; normalise channels 0-5 with `norm_stats.json` (clipped to +-6 std), NaN to 0 after normalising,
+land cover one-hot over classes 10,20,30,40,50,60,70,80,90,95,100; joint random rot90/flip; loss = masked BCE + masked soft Dice
+(ignore = 255); metrics on the flood class over non-ignored pixels; threshold chosen on **val** (best Dice), **test scored once** per run;
+checkpoints and logs on Drive every epoch with resume; seeds fixed (default 42).
+Channel groups: **a** event SAR only (honest model), **b** event + July baseline (can relearn the rule), **c** all channels,
+**d** event SAR + elevation + slope + land cover (no baseline). Baselines: the SAR rule itself and a pixel-wise random forest.
+
+Next steps for whoever continues:
+1. Commit and push the new files (section 9), then in Colab run the notebook cells 1-5 and read the sanity-check output.
+2. Run the 1-epoch smoke test and fix any bug; then baselines; then train a, b, c, d (about 40 epochs each; speed on a T4 not yet measured).
+3. Read results: expect b to look best because it can relearn the label rule; a vs d shows what terrain/land cover add. Val/test have only
+   24 and 42 flood tiles, so repeat with seeds 1, 2 (`--seed`) and report mean +- spread, or do block cross-validation.
+4. Failure-case analysis using `runs/<name>/test_prob.npy` (urban, vegetation, upper basin, seam line); save figures in `docs/figures` from the laptop.
+5. Copy `results_summary.csv` from Drive into `experiments/results/tables` and commit.
+6. Optional later: optical channels (v2), independent check against Sentinel-2 MNDWI or official 2018 flood maps (labels are a rule, not ground truth).
 
 **B. Still open on the spatial side:** commit the notebook/inventory; review `split_map.png`; optional MNDWI spot check
 and external flood-map comparison; check 2019/2021 S1 coverage (and a held-out-year test if feasible); optional
@@ -189,10 +217,10 @@ presentation, README with reproduction steps.
 ## 9. Git state
 
 Pushed: all acquisition scripts, `make_flood_masks.py` (updated with exclusion breakdown and `--dry-run`),
-`make_tiles.py` (latest commit seen: `8801527`). Commit this handoff file and the notebook next:
+`make_tiles.py` (latest commit seen: `8801527`). Commit the new U-Net code, the notebook and this handoff next:
 
 ```powershell
-git add docs/PROJECT_HANDOFF.md
-git commit -m "Add project handoff document"
+git add ml/spatial notebooks/02_unet docs/PROJECT_HANDOFF.md
+git commit -m "Add U-Net training code, baselines, Colab notebook and updated handoff"
 git push
 ```
