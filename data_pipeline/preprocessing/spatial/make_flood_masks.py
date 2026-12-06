@@ -123,7 +123,14 @@ def main():
     del base
 
     # Areas that can never be called "newly flooded"
-    sea = ndi.binary_dilation(dem == 0, iterations=3)     # SRTM sets sea level to exactly 0
+    # SRTM sets sea level to exactly 0, but also leaves zero voids inside paddy (Kuttanad).
+    # Only large zero-elevation areas (>= 10 km2 = 100,000 px at 10 m) count as sea.
+    zero_lab, _ = ndi.label(dem == 0)
+    zero_size = np.bincount(zero_lab.ravel())
+    is_sea = zero_size >= 100_000
+    is_sea[0] = False
+    sea = ndi.binary_dilation(is_sea[zero_lab], iterations=3)
+    del zero_lab, zero_size, is_sea
     mapped_water = lulc == 80                              # WorldCover permanent water
     dark_july = base_f < a.water_db                        # already water before the event
     excl = sea | mapped_water | dark_july
