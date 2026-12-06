@@ -7,7 +7,8 @@ Preferences: plain language, exact Windows PowerShell / Colab commands, small st
 **Standing request:** when the user's credits are running low (or they ask), output an updated copy of this whole file with
 everything that changed, so the next assistant can take over. Update the status date and sections 3, 6, 8, 9 each time.
 
-Status date: 6 Dec 2026 (updated after the U-Net code was written; see sections 3, 6, 8A, 9). Repo: `github.com/devcodes28/flood-extend-mapping-and-forecasting` (private; the folder name
+Status date: 7 Dec 2026 (U-Net trained and evaluated on the corrected labels; see sections 5, 6, 8A, 9).
+**Use only the v2 masks and the `tiles_v3` tiles. The older `flood_masks` and `tiles`/`tiles_v2` folders on Drive are obsolete.** Repo: `github.com/devcodes28/flood-extend-mapping-and-forecasting` (private; the folder name
 contains the typo "extend", kept on purpose).
 
 ---
@@ -37,9 +38,12 @@ locations. SDGs 9, 11, 13. Software stack named in the proposal: Python, GEE API
 - **Everything that must survive a disconnect is stored on Google Drive**:
   - `MyDrive/pamba_flood_raw/` : the 12 raw GeoTIFFs from Earth Engine
   - `MyDrive/pamba_flood_processed/flood_masks/` : label masks + `label_stats.json`
-  - `MyDrive/pamba_flood_processed/tiles/` : the training tiles (see section 6)
+  - `MyDrive/pamba_flood_processed/flood_masks_v2/` : corrected label masks (section 5). `flood_masks/` is the old v1, obsolete
+  - `MyDrive/pamba_flood_processed/tiles_v3/` : **the tiles to use** (section 6). `tiles/` (v1) and `tiles_v2/` are obsolete
+  - `MyDrive/pamba_flood_processed/runs_v3/` : U-Net runs (`unet_<group>_s<seed>/` with `best.pt`, `last.pt`, `log.csv`, `result.json`, `test_prob.npy`), `baselines/baselines.json`, `unet_results_by_seed.csv`
 - GEE Cloud project ID: `flood-mapping-516609` (registered, Earth Engine API enabled, non-commercial/academic).
   `GEE_PROJECT` is set in `data_pipeline/acquisition/config.py`. (A hidden tab character once broke this value.)
+- The user's working Colab notebook is `floodMapping.ipynb` (on Drive); the repo notebook `notebooks/03_unet/03_unet_training.ipynb` is a cleaner copy but still points at the old `tiles`/`runs` paths (update to `tiles_v3`/`runs_v3`).
 - Colab session setup cells (re-run after every reconnect): mount Drive; clone repo with token; `pip install -q rasterio
   geopandas`; symlink Drive rasters into the repo layout (`s1_*` to `data/raw/spatial/sentinel1`, `s2_*` to
   `sentinel2`, `static_dem*` to `dem`, `static_lulc*` to `lulc`); `!git pull`.
@@ -63,7 +67,7 @@ Implemented and pushed:
 | `.../gee_rainfall.py` | hourly basin-mean rainfall CSVs (ERA5-Land, IMERG V07) to Drive. **Not run yet** |
 | `.../imd_download.py` | IMD daily gridded rainfall via `imdlib`. **Not run yet** |
 | `.../inventory.py` | scans `data/raw`, writes `docs/data_inventory.csv` |
-| `data_pipeline/preprocessing/spatial/make_flood_masks.py` | speckle filter + change-detection flood labels |
+| `data_pipeline/preprocessing/spatial/make_flood_masks.py` | speckle filter + change-detection flood labels. **Fixed 7 Dec (commit e53194b):** only zero-elevation areas >= 10 km2 count as sea (see section 5) |
 | `data_pipeline/datasets/make_tiles.py` | 256x256 tiles, block-based geographic train/val/test split |
 | `docs/cwc_data_request_template.md` | email template for CWC/state discharge data |
 | `ml/spatial/common.py` | tile constants, `norm_stats.json` loader (tolerates several layouts, falls back to computing stats), `prepare()` (normalise, NaN to 0, one-hot land cover), `augment()` |
@@ -74,13 +78,10 @@ Implemented and pushed:
 | `notebooks/03_unet/03_unet_training.ipynb` | Colab runner: setup, tile copy, sanity checks, baselines, smoke test, runs a/b/c/d, results table |
 | `backend/app/main.py`, `docker-compose.yml`, `database/init/001_extensions.sql` | starter stubs only (FastAPI health route, PostGIS) |
 
-**Written in the 6 Dec session, NOT yet run on the real tiles, not yet committed:** everything under `ml/spatial/` and
-`notebooks/03_unet/`. Testing so far: numpy parts (metrics, normalisation, augmentation, baselines) were checked on synthetic
-tiles; the PyTorch parts (`dataset.py`, `unet.py`, `train.py`) were only syntax-checked (no torch in the sandbox), so expect
-to fix small bugs on the first Colab run (the notebook has a 1-epoch smoke-test cell for this).
+**`ml/spatial/` and `notebooks/03_unet/` are committed and pushed and have been run on the real tiles** (the code works end to end on a T4, about 9-13 s per epoch, 40 epochs per run).
 
 Possibly **not yet committed** (ask the user / check `git status`): the Colab exploration notebook
-(`notebooks/01_data_exploration/01_data_check.ipynb`), `docs/data_inventory.csv`, and this file.
+(`notebooks/01_data_exploration/01_data_check.ipynb`), `docs/data_inventory.csv`, and this file (the repo notebook folders are `01_data_exploration`, `02_preprocessing`, `03_unet`, `04_lstm`, `05_evaluation`).
 
 ## 4. Data acquired (Phase 1, complete for the spatial branch)
 
@@ -111,64 +112,66 @@ Key scene findings:
 - **2019 and 2021 events were never checked** for S1 coverage (a coverage command was given, output never returned).
   A second-year event would allow a held-out-event test set.
 
-## 5. Labels (Phase 2a, done)
+## 5. Labels (Phase 2a, done; corrected 7 Dec)
 
 `make_flood_masks.py` (VV only, Lee filter 5x5 on linear power, ENL 4.4). Frozen settings:
 **water = VV < -15 dB, change = event - July baseline < -3 dB, slope <= 5 deg, remove features thinner than 3 px and
-blobs < 50 px (0.5 ha)**. Label values: **1 flood, 0 dry, 255 ignore**. Ignore = no data, sea (DEM == 0, dilated),
-WorldCover water (class 80), or already dark in the July baseline.
+blobs < 50 px (0.5 ha)**. Label values: **1 flood, 0 dry, 255 ignore**. Ignore = no data, sea, WorldCover water (class 80),
+or already dark in the July baseline. Output folder on Drive: `flood_masks_v2/`.
 
-| Date | Flood km2 | % of usable |
-|---|---|---|
-| 9 Aug (control, not for training) | 10.4 | 0.24 |
-| 21 Aug | 42.7 | 1.00 |
-| 27 Aug | 24.8 | 0.58 |
+**Bug found and fixed (7 Dec).** The old rule `sea = dilation(DEM == 0, 3 px)` treated every zero-elevation SRTM pixel as sea.
+The zero-elevation map has 17,375 areas but only two are real sea/lagoon (233 km2 and 17 km2, 100% / 91% water or no-data land cover);
+about 17,000 small patches (79 km2 in total, the larger ones 40-97% cropland) are SRTM voids inside Kuttanad paddy. The old rule
+ignored them, which removed flooded paddy from the labels (in the 20 most-flooded v1 tiles, 21% of the area was ignored by this rule alone;
+those pixels were 81% cropland, 77% dark in the event image). **Fix:** only zero-elevation connected areas of >= 100,000 px (10 km2) count as
+sea, then a 3 px dilation. Thresholds were not changed.
 
-Usable area 4,276 km2; ignored 710 km2 (sea 485, mapped water 316, dark in July 513, union 643, rest = NaN corners;
-only **105 km2 is ignored purely because it was already dark in July**, more than twice the labelled flood area,
-mostly Kuttanad paddy polders). Sensitivity: change threshold -2/-4 dB moves flood areas by about 4% (21 Aug 43.3/41.5;
-27 Aug 25.3/24.0; control 10.8/9.6), so the **water threshold (`--water-db`), not the change threshold, is the real
-knob**. Otsu per image was about -14 to -16 dB for VV. VH is near the noise floor and unreliable for water.
+Corrected statistics (v2): usable area 4,379 km2; excluded: sea 256, mapped water 316, dark in July 513, any of these 540 km2
+(220 km2 excluded only because dark in July).
+
+| Date | Flood km2 (v2) | % of usable | v1 (obsolete) |
+|---|---|---|---|
+| 9 Aug (control, not for training) | 22.1 | 0.51 | 10.4 |
+| 21 Aug | 88.6 | 2.02 | 42.7 |
+| 27 Aug | 61.8 | 1.41 | 24.8 |
+
+The old sensitivity analysis (change threshold -2/-4 dB moves areas by about 4%; the water threshold `--water-db` is the real knob; Otsu per
+image about -14 to -16 dB for VV; VH unreliable for water) was done on v1 and was not repeated. The control (9 Aug) is still about 25% of the
+21 Aug area, so that caveat stands.
 
 Interpretation and caveats to carry into the report:
-- Labels = "open-water inundation newly visible relative to July". They **under-count true flooding** (recession-stage
-  images; flooded vegetation/rubber/coconut and urban areas do not go dark in SAR; July-dark polders ignored).
-- Control (9 Aug) is roughly 25% of the 21 Aug area at every threshold: probably partly real early flooding after the
-  8 Aug rain, partly noise; unresolvable with current data.
-- Labels are a rule, not ground truth. A model fed both event and baseline SAR can just relearn the rule
-  (circular). Evaluation against an independent reference is needed (Sentinel-2 MNDWI over clear Kuttanad pixels in
-  the event composite; Copernicus EMS / ISRO-NRSC 2018 Kerala flood maps if obtainable).
+- Labels = "open-water inundation newly visible relative to July", from recession-stage images (the peak, about 15-17 Aug, was not imaged).
+  They still **under-count true flooding** (flooded vegetation/rubber/coconut and urban areas do not go dark in SAR; polders already dark in July
+  are ignored, 220 km2).
+- Labels are a rule, not ground truth. A model fed both event and baseline SAR can relearn the rule (circular). Independent reference still
+  needed (Sentinel-2 MNDWI over clear Kuttanad pixels; Copernicus EMS / ISRO-NRSC 2018 Kerala flood maps if obtainable).
+- The 2-slice mosaic seam appears as a thin line in some tiles and labels (minor artefact).
+- After the fix the label plots were **not yet re-inspected visually**; re-run the `inspect()` cell on `tiles_v3` to confirm the grey diamond holes are gone.
 
-## 6. Tiles (Phase 2b, done; output on Drive)
+## 6. Tiles (Phase 2b, done; use `tiles_v3` on Drive)
 
-`make_tiles.py --masks <flood_masks> --out <tiles>`; defaults: tile 256, block 768 px, train stride 128, eval stride
-256, keep 30% of non-flood training tiles, seed 42, 21 Aug + 27 Aug as the two "events" (same location always in the
-same split), tiles of different splits kept at least 128 px apart, normalisation stats from train only.
+`make_tiles.py --masks <flood_masks_v2> --out <tiles_v3> --seed 3`; options: `--tile 256 --block 768 --train-stride 128 --eval-stride 256
+--keep-nonflood 0.3 --min-valid --min-flood-px --seed`. 21 Aug + 27 Aug are the two "events" (same location always in the same split),
+tiles of different splits kept at least 128 px apart, normalisation stats from train only. Block-based geographic split.
 
-Files in `tiles/`: `{train,val,test}_x.npy` (float16, `[N, 7, 256, 256]`, NaN kept, **not normalised**),
-`{split}_y.npy` (uint8, 0/1/255), `{split}_meta.csv`, `norm_stats.json`, `meta.json`, `split_map.png`.
-Channel order: `vv_event, vh_event, vv_base, vh_base, elevation, slope, lulc`. `lulc` holds class codes (categorical:
-one-hot, never normalise).
+Files in `tiles_v3/`: `{train,val,test}_x.npy` (float16, `[N, 7, 256, 256]`, NaN kept, **not normalised**), `{split}_y.npy`
+(uint8, 0/1/255), `{split}_meta.csv` (columns include `index, event, block_r, block_c, flood_px`), `norm_stats.json`
+(layout: one entry per channel name with `mean` and `std`; `lulc` is null), `meta.json`, `split_map.png`.
+Channel order: `vv_event, vh_event, vv_base, vh_base, elevation, slope, lulc`.
+
+Split choice: the seed-42 split on v2 labels had only 14 flood tiles in val. Seeds 1, 2, 3 and 42 were compared **by tile counts only**
+(no model scores) and seed 3 was chosen as the best compromise:
 
 | Split | Blocks | Tiles | Tiles with flood | Flood km2 (both dates) | Share |
 |---|---|---|---|---|---|
-| train | 60 | 764 | 253 | 44.2 | 69.2% |
-| val | 13 | 148 | 24 | 9.7 | 15.1% |
-| test | 12 | 178 | 42 | 10.0 | 15.7% |
+| train | 49 | 582 | 218 | 91.5 | 61.2% |
+| val | 24 | 260 | 48 | 28.2 | 18.8% |
+| test | 13 | 210 | 68 | 29.9 | 20.0% |
 
-Val and test have few flood tiles (24 and 42), so metrics will be noisy: report with caution, consider several seeds
-or block cross-validation. Class imbalance is strong (flood about 1% of pixels). `split_map.png` was not yet reviewed.
-
-**Visual check of the 6 highest-flood train tiles (6 Dec, from the user's `inspect()` cell; val and test plots not yet seen):**
-- Every top tile is Kuttanad-style paddy/canal land with 20k-24k flood px (about 31-37% of the tile), so these are not typical;
-  most tiles have far less flood. The same blocks appear for both dates with almost identical labels (e.g. 24208 vs 24182 px),
-  so 21 and 27 Aug are near-duplicate training samples (no leak, since a location stays in one split, but the effective sample size is smaller).
-- Plot colours: red = flood, blue = dry, grey = ignore (255). Labels look plausible against dark event VV.
-- Grey **diamond-shaped holes** sit exactly on bright blobs (houses/tree clusters) inside flooded areas. Cause not confirmed
-  (cleaning/dilation step vs ignore rule). Notebook cell 5 measures how many ignored pixels are bright in event VV. If high, the model
-  never sees "bright island = dry" examples; decide whether that is acceptable and document it.
-- A thin white dashed line (the 2-slice S1 mosaic seam) crosses one tile and is also visible in its label. Small artefact, mention in limitations.
-- Two tiles have a NaN strip on the left edge (reprojection wedge); label there is 255 so it is harmless.
+Data facts (checked on train tiles): flood is 1.08% of train pixels on the old v1 tiles (v3 not re-measured); NaN about 0.4% in SAR/DEM channels
+(reprojection corners; code sets NaN to 0 after normalising); VV ranges -40 to +20 dB, elevation -16 to 1330 m (the -16 m values are DEM artefacts;
+inputs are clipped to +-6 std); land cover codes present: 0, 10, 20, 30, 40, 50, 60, 80, 90 (code 0 = no data, maps to all-zero one-hot; classes 70, 95, 100 never occur).
+Flood is a small share of pixels, and val/test still contain only 48 and 68 flood tiles, so report with caution. The v1 split inspection and `split_map.png` were not reviewed.
 
 ## 7. Known problems and lessons
 
@@ -177,27 +180,46 @@ or block cross-validation. Class imbalance is strong (flood about 1% of pixels).
 - Colab disconnects: write all outputs to Drive, checkpoint every epoch, copy tiles from Drive to `/content` before
   training (Drive is slow for many small reads).
 - Colab token is read-only by design.
+- SRTM zero-elevation pixels are not all sea (voids inside Kuttanad); check masks against land cover before trusting an exclusion rule. Found by counting why pixels were ignored (dark in event, dark in July, land cover, elevation).
+- Shell commands: PowerShell commands run in the VS Code terminal, Python/`!` commands in Colab; do not mix them.
 
 ## 8. What to do next
 
-**A. U-Net (code written, runs still to do).** Design is in `ml/spatial/` (section 3). Choices made: PyTorch, tiles copied to
-`/content/tiles`, memory-mapped; normalise channels 0-5 with `norm_stats.json` (clipped to +-6 std), NaN to 0 after normalising,
-land cover one-hot over classes 10,20,30,40,50,60,70,80,90,95,100; joint random rot90/flip; loss = masked BCE + masked soft Dice
-(ignore = 255); metrics on the flood class over non-ignored pixels; threshold chosen on **val** (best Dice), **test scored once** per run;
-checkpoints and logs on Drive every epoch with resume; seeds fixed (default 42).
-Channel groups: **a** event SAR only (honest model), **b** event + July baseline (can relearn the rule), **c** all channels,
-**d** event SAR + elevation + slope + land cover (no baseline). Baselines: the SAR rule itself and a pixel-wise random forest.
+**A. U-Net (trained, results below).** Code in `ml/spatial/` (section 3). Choices: PyTorch; tiles copied to `/content/tiles_v3`; normalise channels 0-5 with
+`norm_stats.json` (clipped to +-6 std), NaN to 0 after normalising, one-hot land cover over classes 10,20,30,40,50,60,70,80,90,95,100; random rot90/flip;
+loss = masked BCE + masked soft Dice (ignore = 255); AdamW 1e-3 + cosine, AMP, batch 16, 40 epochs, base 32 channels (7.8M parameters with 17 inputs);
+metrics on the flood class over non-ignored pixels; model selected by val Dice at its best threshold; threshold chosen on **val**, **test scored once** per run.
+Channel groups: **a** event SAR only (honest model), **b** event + July baseline (can relearn the label rule), **c** all channels, **d** event SAR + elevation + slope + land cover.
+Commands (Colab): `!python {REPO}/ml/spatial/train.py --tiles /content/tiles_v3 --out {RUNS_V3} --group a --seed 1`;
+`!python {REPO}/ml/spatial/baselines.py --tiles /content/tiles_v3 --out {RUNS_V3} --groups a,b,c`. A finished run is skipped (result.json exists); unfinished runs resume.
 
-Next steps for whoever continues:
-1. Commit and push the new files (section 9), then in Colab run the notebook cells 1-5 and read the sanity-check output.
-2. Run the 1-epoch smoke test and fix any bug; then baselines; then train a, b, c, d (about 40 epochs each; speed on a T4 not yet measured).
-3. Read results: expect b to look best because it can relearn the label rule; a vs d shows what terrain/land cover add. Val/test have only
-   24 and 42 flood tiles, so repeat with seeds 1, 2 (`--seed`) and report mean +- spread, or do block cross-validation.
-4. Failure-case analysis using `runs/<name>/test_prob.npy` (urban, vegetation, upper basin, seam line); save figures in `docs/figures` from the laptop.
-5. Copy `results_summary.csv` from Drive into `experiments/results/tables` and commit.
-6. Optional later: optical channels (v2), independent check against Sentinel-2 MNDWI or official 2018 flood maps (labels are a rule, not ground truth).
+**Results on `tiles_v3` (test Dice unless stated; threshold from val):**
 
-**B. Still open on the spatial side:** commit the notebook/inventory; review `split_map.png`; optional MNDWI spot check
+| Model | Seeds | Val Dice | Test Dice | Test IoU | Test precision | Test recall |
+|---|---|---|---|---|---|---|
+| SAR threshold rule on tile channels | - | 0.893 | 0.880 | 0.786 | 0.786 | 1.000 |
+| Random forest a | 1 | 0.790 | 0.826 | 0.703 | 0.739 | 0.936 |
+| Random forest b | 1 | 0.826 | 0.849 | 0.738 | 0.783 | 0.928 |
+| Random forest c | 1 | 0.908 | 0.900 | 0.818 | 0.844 | 0.964 |
+| U-Net a (event SAR only) | 42, 1, 2 | 0.808 +- 0.005 | **0.836 +- 0.005** | 0.719 | 0.754 | 0.940 |
+| U-Net d (event SAR + terrain + land cover) | 42, 1, 2 | 0.883 +- 0.002 | **0.860 +- 0.003** | 0.755 | 0.778 | 0.961 |
+| U-Net b (event + baseline SAR) | 42 | 0.901 | 0.908 | 0.832 | 0.871 | 0.949 |
+| U-Net c (all channels) | 42 | 0.936 | 0.947 | 0.899 | 0.933 | 0.961 |
+
+(+- is the standard deviation over seeds; seeds share one block split, so it understates the uncertainty from which blocks are in test.)
+
+Reading: the rule has recall about 1.0 on the tiles, so tiles and labels are aligned; its precision is lower because the label script also applies
+speckle filtering and removal of thin/small features. U-Net a beats random forest a only slightly (about +1 point, one forest seed), so spatial context helps little here.
+U-Net d beats a by about 2.4 points in every seed pair, so terrain and land cover add real information without the July image. b and c can see both SAR dates and
+exceed the label rule itself (0.908 and 0.947 vs 0.880), probably because they learn the cleaning steps; report them as upper references, not as the headline accuracy.
+Recall is 0.92-0.97 everywhere while precision is 0.74-0.79 for a and d: the models flag more than the cleaned labels contain. Group a's best epoch was 13 of 40 (early overfitting).
+Absolute scores measure agreement with a rule-based label, not true flood accuracy.
+
+Not yet done in A: random forest d (command: `baselines.py --groups d --out {RUNS_V3}/rf_d`), seeds 1 and 2 for groups b and c, failure-case analysis from `runs_v3/*/test_prob.npy`
+(precision gap, urban, vegetation, upper basin, seam line), saving `unet_results_by_seed.csv` and `baselines.json` into `experiments/results/tables` (copy from Drive, commit from the laptop),
+and updating `03_unet_training.ipynb` to the `tiles_v3`/`runs_v3` workflow.
+
+**B. Still open on the spatial side:** commit the exploration notebook/inventory; review `split_map.png` of `tiles_v3`; re-inspect label plots after the sea-rule fix; optional MNDWI spot check
 and external flood-map comparison; check 2019/2021 S1 coverage (and a held-out-year test if feasible); optional
 Cloud Score+ optical re-export; restrict to the exact Pamba basin polygon if needed; freeze and document all
 thresholds in the report.
@@ -216,11 +238,13 @@ presentation, README with reproduction steps.
 
 ## 9. Git state
 
-Pushed: all acquisition scripts, `make_flood_masks.py` (updated with exclusion breakdown and `--dry-run`),
-`make_tiles.py` (latest commit seen: `8801527`). Commit the new U-Net code, the notebook and this handoff next:
+Pushed: all acquisition scripts, `make_flood_masks.py` (with the 7 Dec sea-rule fix, commit `e53194b`), `make_tiles.py`, `ml/spatial/*.py`,
+`notebooks/03_unet/03_unet_training.ipynb`, and the 6 Dec handoff. Commit this updated handoff next (PowerShell, repo root):
 
 ```powershell
-git add ml/spatial notebooks/03_unet docs/PROJECT_HANDOFF.md
-git commit -m "Add U-Net training code, baselines, Colab notebook and updated handoff"
+git add docs/PROJECT_HANDOFF.md
+git commit -m "Update handoff: label fix, tiles_v3 split, U-Net results"
 git push
 ```
+
+Results files on Drive (`runs_v3/unet_results_by_seed.csv`, `baselines/baselines.json`) are not in git; copy them to `experiments/results/tables` and commit.
