@@ -82,7 +82,9 @@ def block_any(mask, step):
 def quicklook(vv, label, path, step=8):
     h, w = (vv.shape[0] // step) * step, (vv.shape[1] // step) * step
     g = vv[:h, :w].reshape(h // step, step, w // step, step)
-    g = np.nanmean(np.where(np.isfinite(g), g, np.nan), axis=(1, 3))
+    ok = np.isfinite(g)
+    cnt = ok.sum(axis=(1, 3))
+    g = np.where(cnt > 0, np.where(ok, g, 0.0).sum(axis=(1, 3)) / np.maximum(cnt, 1), np.nan)
     g = np.nan_to_num(np.clip((g + 22) / 24, 0, 1), nan=0.0)
     rgb = np.stack([g, g, g], -1)
     ign = block_any(label == 255, step)
@@ -101,20 +103,22 @@ def main():
     p.add_argument("--change-db", type=float, default=CHANGE_DB)
     p.add_argument("--max-slope", type=float, default=MAX_SLOPE_DEG)
     p.add_argument("--min-blob", type=int, default=MIN_BLOB_PX)
+    p.add_argument("--dry-run", action="store_true", help="print statistics only, write nothing")
     a = p.parse_args()
 
     root = pathlib.Path(a.root)
     raw = root / "data/raw/spatial"
     out = pathlib.Path(a.out) if a.out else root / "data/labels/flood_masks"
     figs = root / "docs/figures"
-    out.mkdir(parents=True, exist_ok=True)
-    figs.mkdir(parents=True, exist_ok=True)
+    if not a.dry_run:
+        out.mkdir(parents=True, exist_ok=True)
+        figs.mkdir(parents=True, exist_ok=True)
 
     print("Loading static layers and baseline ...")
     dem, _ = read_band(raw / "dem/static_dem_slope.tif", 1)
     slope, _ = read_band(raw / "dem/static_dem_slope.tif", 2)
     lulc, _ = read_band(raw / "lulc/static_lulc_worldcover2020.tif", 1)
-    base, _ = read_band(raw / BASELINE, 1)
+    base, base_prof = read_band(raw / BASELINE, 1)
     base_f = lee_filter(base)
     del base
 
@@ -123,6 +127,11 @@ def main():
     mapped_water = lulc == 80                              # WorldCover permanent water
     dark_july = base_f < a.water_db                        # already water before the event
     excl = sea | mapped_water | dark_july
+    px = abs(base_prof["transform"].a * base_prof["transform"].e) / 1e6
+    print("Excluded area (km2): sea %.0f | mapped water %.0f | dark in July %.0f | any of these %.0f"
+          % (sea.sum() * px, mapped_water.sum() * px, dark_july.sum() * px, excl.sum() * px))
+    print("  only dark in July (not sea or mapped water): %.0f"
+          % ((dark_july & ~sea & ~mapped_water).sum() * px))
     del dem, lulc, sea, mapped_water, dark_july
 
     stats = {"settings": {"water_db": a.water_db, "change_db": a.change_db,
@@ -155,16 +164,20 @@ def main():
         }
         print("  ", stats["events"][key])
 
-        prof.update(dtype="uint8", count=1, nodata=255, compress="lzw",
-                    tiled=True, blockxsize=256, blockysize=256)
-        with rasterio.open(out / f"flood_{key}.tif", "w", **prof) as dst:
-            dst.write(label, 1)
-        quicklook(ev_f, label, figs / f"label_quicklook_{key}.png")
+        if not a.dry_run:
+            prof.update(dtype="uint8", count=1, nodata=255, compress="lzw",
+                        tiled=True, blockxsize=256, blockysize=256)
+            with rasterio.open(out / f"flood_{key}.tif", "w", **prof) as dst:
+                dst.write(label, 1)
+            quicklook(ev_f, label, figs / f"label_quicklook_{key}.png")
         del ev_f, label, flood, valid
 
-    (out / "label_stats.json").write_text(json.dumps(stats, indent=2))
-    print(f"\nMasks written to {out}")
-    print(f"Quicklooks written to {figs}")
+    if a.dry_run:
+        print("\nDry run: nothing written.")
+    else:
+        (out / "label_stats.json").write_text(json.dumps(stats, indent=2))
+        print(f"\nMasks written to {out}")
+        print(f"Quicklooks written to {figs}")
 
 
 if __name__ == "__main__":
