@@ -1,0 +1,6 @@
+@import "tailwindcss";
+
+body { @apply bg-slate-950 text-slate-200 antialiased; }
+.leaflet-container { background: #0f172a; font-family: inherit; }
+.recharts-tooltip-wrapper { outline: none; }
+input[type="range"] { accent-color: #38bdf8; }
