@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import L from 'leaflet'
 import { MapContainer, TileLayer, GeoJSON, CircleMarker, Tooltip, useMap } from 'react-leaflet'
 import { Card } from './ui'
 import { GAUGE, PLACES, SITE } from '../config'
@@ -19,8 +20,11 @@ function FitGeoJSON({ data }) {
 
   useEffect(() => {
     if (!data) return
-    const layer = GeoJSON.layer ? null : null
-  }, [data])
+    const bounds = L.geoJSON(data).getBounds()
+    if (bounds.isValid()) {
+      map.fitBounds(bounds, { padding: [20, 20] })
+    }
+  }, [data, map])
 
   return null
 }
@@ -91,12 +95,12 @@ export default function FloodMap({ v, height = 'h-[460px]' }) {
       </div>
 
       <div className={`${height} relative z-0 isolate overflow-hidden rounded-lg border border-slate-800`}>
-        <MapContainer
-          center={[SITE.lat + 0.03, 76.7]}
-          zoom={11}
-          scrollWheelZoom
-          className="h-full w-full"
-        >
+      <MapContainer
+        center={[SITE.lat, SITE.lng]}
+        zoom={9}
+        scrollWheelZoom
+        className="h-full w-full"
+      >
           <TileLayer
             key={base}
             url={BASEMAPS[base].url}
@@ -104,15 +108,18 @@ export default function FloodMap({ v, height = 'h-[460px]' }) {
           />
 
           {layers.flood && geojson && (
-            <GeoJSON
-              data={geojson}
-              style={{
-                color: '#38bdf8',
-                weight: 1,
-                fillColor: '#0ea5e9',
-                fillOpacity: 0.45,
-              }}
-            />
+            <>
+              <GeoJSON
+                data={geojson}
+                style={{
+                  color: '#38bdf8',
+                  weight: 1,
+                  fillColor: '#0ea5e9',
+                  fillOpacity: 0.45,
+                }}
+              />
+              <FitGeoJSON data={geojson} />
+            </>
           )}
 
           {layers.places && PLACES.map((p) => (
