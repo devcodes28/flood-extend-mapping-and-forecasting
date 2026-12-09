@@ -1,0 +1,71 @@
+{
+  "inspection_date": "2026-12-09",
+  "files": {
+    "pathanamthitta_hydro_2018_2024.csv": {
+      "rows": 2422,
+      "columns": 3,
+      "start_date": "2018-01-01",
+      "end_date": "2024-12-31",
+      "invalid_dates": 0,
+      "duplicate_dates": 0,
+      "missing_cells": 0,
+      "one_day_intervals": 2378,
+      "non_one_day_intervals": 44
+    },
+    "pathanamthitta_hydro_features.csv": {
+      "rows": 2557,
+      "columns": 29,
+      "start_date": "2018-01-01",
+      "end_date": "2024-12-31",
+      "invalid_dates": 0,
+      "duplicate_dates": 0,
+      "one_day_intervals": 2556,
+      "non_one_day_intervals": 0,
+      "missing_by_column": {
+        "gauge_mm": 135,
+        "water_level_m": 135,
+        "water_level_m_interpolated": 87,
+        "wl_t-1": 88,
+        "wl_t-2": 89,
+        "rain_lag1": 136,
+        "rain_lag2": 137,
+        "wl_lag1": 136,
+        "wl_lag2": 137,
+        "rain_ma3": 217,
+        "wl_ma3": 217,
+        "rain_7day": 334,
+        "rain_change": 179,
+        "wl_change": 179,
+        "rain_anomaly": 135,
+        "rain_fused_mm": 135
+      },
+      "water_level_source_counts": {
+        "gauge": 2422,
+        "interpolated": 48,
+        "missing_block": 87
+      },
+      "event_flag_positive_counts": {
+        "flood_event_flag_pamba": 0,
+        "flood_event_flag_periyar": 0,
+        "flood_event_flag_bharathapuzha": 0
+      }
+    }
+  },
+  "overlap": {
+    "shared_dates": 2422,
+    "base_only_dates": 0,
+    "features_only_dates": 135
+  },
+  "supported_target": "water_level_m",
+  "supported_target_unit": "m",
+  "supported_frequency": "daily",
+  "supported_horizons_days": [1, 2, 3, 7],
+  "discharge_target_available": false,
+  "hourly_observations_available": false,
+  "leakage_risks": [
+    "future-aware interpolation",
+    "full-period anomaly statistics",
+    "rolling-window boundary and centering assumptions",
+    "precomputed features not guaranteed to be available at issue time"
+  ]
+}
