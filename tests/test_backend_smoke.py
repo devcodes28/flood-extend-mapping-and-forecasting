@@ -29,8 +29,9 @@ class BackendSmokeTests(unittest.TestCase):
         self.assertEqual(result['unit'], 'm')
 
     def test_forecast_rejects_unsupported_horizon(self):
+        request = ForecastRequest(horizon_days=6, sequence=[[0.0] * 10] * 14)
         with self.assertRaises(Exception):
-            ForecastRequest(horizon_days=6, sequence=[[0.0] * 10] * 14)
+            temporal_forecast(request)
 
 
 if __name__ == '__main__':
