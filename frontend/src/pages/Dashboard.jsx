@@ -16,6 +16,7 @@ import RainfallChart from '../components/RainfallChart'
 import FloodMap from '../components/FloodMap'
 import AlertsPanel from '../components/AlertsPanel'
 import WeatherSection from '../components/WeatherSection'
+import ModelStatus from '../components/ModelStatus'
 
 export default function Dashboard() {
   const [weather, setWeather] = useState(null)
@@ -225,6 +226,10 @@ export default function Dashboard() {
         </section>
 
         <StatusStrip v={v} />
+        <section className="rounded-xl border border-slate-700 bg-slate-900 p-4">
+          <h2 className="mb-3 font-semibold text-slate-100">Model status</h2>
+          <ModelStatus />
+        </section>
 
         <div className="grid gap-4 xl:grid-cols-5">
           <div className="xl:col-span-3">
