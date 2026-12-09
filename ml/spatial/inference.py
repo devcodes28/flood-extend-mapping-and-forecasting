@@ -7,11 +7,11 @@ from .common import load_norm, n_channels, prepare
 
 @dataclass(frozen=True)
 class SpatialConfig:
-    group: str = 'c'
+    group: str = 'e_s2post'
     threshold: float = 0.39
     model_version: str = 'Group E - post-event Sentinel-2-assisted U-Net'
     @property
-    def channels(self): return n_channels(self.group)
+    def channels(self): return 22 if self.group == 'e_s2post' else n_channels(self.group)
 
 def asset_paths():
     root = os.environ.get('UNET_ASSET_ROOT')
@@ -35,8 +35,14 @@ def load_model(config=SpatialConfig(), device='cpu'):
     missing = [k for k in ('checkpoint','normalization') if not paths[k] or not paths[k].exists()]
     if missing: raise FileNotFoundError('Group E external assets unavailable: ' + ', '.join(missing))
     import torch
-    from unet import UNet
-    mean, std = load_norm(paths['normalization'].parent)
+    from .unet import UNet
+    norm = __import__('json').load(open(paths['normalization']))
+    if config.group == 'e_s2post':
+        import numpy as np
+        mean = np.asarray(norm['group_d_mean'], dtype=np.float32)
+        std = np.asarray(norm['group_d_std'], dtype=np.float32)
+    else:
+        mean, std = load_norm(paths['normalization'].parent)
     model = UNet(config.channels, base=32).to(device)
     state = torch.load(paths['checkpoint'], map_location=device)
     model.load_state_dict(state.get('model', state), strict=True); model.eval()
@@ -44,7 +50,11 @@ def load_model(config=SpatialConfig(), device='cpu'):
 
 def predict_tiles(raw_tiles, model, mean, std, config=SpatialConfig(), device='cpu'):
     import torch
-    prepared = np.stack([prepare(np.asarray(x, dtype=np.float32), config.group, mean, std) for x in raw_tiles])
+    def prepare_group_e(x):
+        if config.group != 'e_s2post': return prepare(x, config.group, mean, std)
+        base = prepare(x[:7], 'd', mean, std)
+        return np.concatenate([base, x[7:14]], axis=0).astype(np.float32)
+    prepared = np.stack([prepare_group_e(np.asarray(x, dtype=np.float32)) for x in raw_tiles])
     valid = np.isfinite(raw_tiles[:, 0])
     with torch.no_grad(): prob = torch.sigmoid(model(torch.from_numpy(prepared).to(device))).cpu().numpy()[:, 0]
     return np.where(valid, prob, 0.0).astype(np.float32)
