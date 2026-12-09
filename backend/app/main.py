@@ -8,7 +8,7 @@ from ml.temporal.inference import forecast
 
 app = FastAPI(title='Pamba Flood API', version='0.2.0')
 ROOT = Path(__file__).resolve().parents[2]
-app.add_middleware(CORSMiddleware, allow_origins=['http://localhost:5173', 'http://127.0.0.1:5173'], allow_credentials=False, allow_methods=['GET', 'POST'], allow_headers=['*'])
+app.add_middleware(CORSMiddleware, allow_origins=['http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:5174', 'http://127.0.0.1:5174'], allow_credentials=False, allow_methods=['GET', 'POST'], allow_headers=['*'])
 
 class ForecastRequest(BaseModel):
     horizon_days: int = Field(ge=1, le=7)
