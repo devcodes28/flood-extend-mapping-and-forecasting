@@ -3,7 +3,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 import numpy as np
-from common import load_norm, n_channels, prepare
+from .common import load_norm, n_channels, prepare
 
 @dataclass(frozen=True)
 class SpatialConfig:
