@@ -58,7 +58,7 @@ def main():
         persistence=np.array([test.water_level_m.iloc[max(0, i-1)] for i in range(args.sequence_length-1, len(test)-horizon) if np.isfinite(test.water_level_m.iloc[max(0, i-1)])])
         metrics=regression_metrics(yte,pred); base=regression_metrics(yte,persistence[:len(yte)])
         hdir=out/f'horizon_{horizon}d'; hdir.mkdir(exist_ok=True)
-        torch.save({'model':model.state_dict(),'features':features,'sequence_length':args.sequence_length,'horizon_days':horizon,'config':vars(args)},hdir/'best.pt')
+        torch.save({'model':model.state_dict(),'features':features,'sequence_length':args.sequence_length,'horizon_days':horizon,'mean':mu.to_dict(),'std':sigma.to_dict(),'config':vars(args)},hdir/'best.pt')
         np.savez(hdir/'test_predictions.npz', actual=yte, predicted=pred)
         json.dump({'horizon_days':horizon,'model':metrics,'persistence':base,'n_test':len(yte),'history':history},open(hdir/'evaluation.json','w'),indent=2)
         all_results[str(horizon)]={'model':metrics,'persistence':base,'n_test':len(yte)}
