@@ -1,0 +1,6 @@
+branch,model,horizon_days,rmse_m,mae_m,nse,r2,notes
+spatial,Group E U-Net,,,,,,IoU=0.773785; Dice=0.872468; precision=0.804951; recall=0.952348; heuristic labels
+temporal,LSTM,1,0.579339,0.326290,0.749002,0.749002,daily water level
+temporal,LSTM,2,0.683994,0.409261,0.650884,0.650884,daily water level
+temporal,LSTM,3,0.781920,0.454595,0.544691,0.544691,daily water level
+temporal,LSTM,7,0.867147,0.530511,0.444407,0.444407,daily water level
