@@ -13,6 +13,7 @@ models/exported/*
 *.h5
 *.onnx
 *.parquet
+*.npz
 
 # Python
 __pycache__/

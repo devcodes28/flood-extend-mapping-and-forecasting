@@ -1,0 +1,1 @@
+{"spatial":{"model":"Group E U-Net","iou":0.773785,"dice":0.872468,"precision":0.804951,"recall":0.952348,"threshold":0.39,"label_type":"heuristic flood labels","independent_real_world_accuracy":false},"temporal":{"target":"water_level_m","unit":"m","frequency":"daily","horizons_days":[1,2,3,7],"source":"results/temporal/lstm_daily/evaluation.json"}}
