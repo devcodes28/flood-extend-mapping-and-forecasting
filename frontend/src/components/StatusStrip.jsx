@@ -12,7 +12,7 @@ export default function StatusStrip({ v }) {
         <div className="text-xs text-slate-400">Updated {fmtTime(v.tNow)} IST</div>
       </div>
       <Stat label="River level" value={v.levelNow.toFixed(2)} unit="m" sub={`${arrow} · ${(v.trend * 100).toFixed(0)} cm/h`} accent={RISK[riskOf(v.levelNow)].color} />
-      <Stat label="Discharge" value={Math.round(v.qNow).toLocaleString('en-IN')} unit="m³/s" sub="from rating curve" />
+      <Stat label="Discharge (illustrative)" value={Math.round(v.qNow).toLocaleString('en-IN')} unit="m³/s" sub="placeholder rating curve" />
       <Stat label="Forecast peak (24 h)" value={v.peak.level.toFixed(2)} unit="m" sub={`expected in ~${v.peak.k} h`} />
       <Stat label="Rainfall now" value={v.rain1h.toFixed(1)} unit="mm/h" sub={`24 h: ${v.rain24.toFixed(0)} mm`} />
       <Stat label="Rain 72 h / next 24 h" value={`${v.rain72.toFixed(0)} / ${v.rainNext24.toFixed(0)}`} unit="mm" sub="observed / forecast" />

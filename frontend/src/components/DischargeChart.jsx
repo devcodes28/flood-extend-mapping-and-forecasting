@@ -16,7 +16,7 @@ export default function DischargeChart({ v }) {
 
   return (
     <Card
-      title="River level & discharge forecast (LSTM)"
+      title="River level scenario"
       right={<div className="flex items-center gap-1">{toggle('level', 'Level (m)')}{toggle('q', 'Discharge (m³/s)')}</div>}
     >
       <div className="h-72">
@@ -41,6 +41,7 @@ export default function DischargeChart({ v }) {
           </ComposedChart>
         </ResponsiveContainer>
       </div>
+      <p className="mt-2 text-xs text-amber-400">Simulation view: illustrative hourly rainfall-runoff response. The validated LSTM supports daily water-level horizons only; discharge is not a trained model output.</p>
     </Card>
   )
 }

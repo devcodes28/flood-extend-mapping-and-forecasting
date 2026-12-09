@@ -218,7 +218,7 @@ export default function Dashboard() {
 
           <p className="mt-3 text-xs text-slate-500">
             {simulating
-              ? 'Simulation running. Rainfall, river level, discharge and risk indicators are updating.'
+              ? 'Simulation running. Illustrative rainfall, river level and risk indicators are updating; this is not a live LSTM or discharge forecast.'
               : now === sc.hours - 1 && source === 'storm'
                 ? 'Simulation completed. Press Reset to replay.'
                 : 'Press Start to play the flood event or move the timeline slider to inspect individual stages.'}
